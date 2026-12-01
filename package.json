@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "A website for Happy Cynic Software LLC",
   "scripts": {
-    "start": "live-server .",
+    "start": "vite",
     "build": "echo 'Build step can be added here.'",
     "test": "node --test tests/site.test.js"
   },
@@ -15,14 +15,10 @@
   ],
   "author": "Happy Cynic Software",
   "license": "Apache-2.0",
-  "dependencies": {},
   "devDependencies": {
-    "live-server": "^1.2.2"
+    "vite": "^8.4.0"
   },
-  "overrides": {
-    "live-server": {
-      "chokidar": "^3.6.0",
-      "uuid": "^11.1.0"
-    }
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

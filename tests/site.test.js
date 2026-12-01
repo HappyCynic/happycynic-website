@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Checks that the site still serves correctly under the local dev server (`npm run start`,
-// live-server) and that every page's local links resolve. Run with `npm test`. Needs no
-// network: it serves a temporary copy of the site on 127.0.0.1.
+// Vite, with this repository's vite.config.mjs) and that every page's local links resolve.
+// Run with `npm test`. Needs no network: it serves a temporary copy of the site on 127.0.0.1.
 'use strict';
 
 const { test, before, after } = require('node:test');
@@ -11,15 +11,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { once } = require('node:events');
-const liveServer = require('live-server');
-const WebSocket = require('faye-websocket');
 
 const REPO = path.resolve(__dirname, '..');
 // Not part of the published site, or not pages.
 const SKIP = new Set(['.git', 'node_modules', 'tests', 'openspec', '.claude', '.github', '.devcontainer']);
+// What a browser sends for a page and for a stylesheet; Vite answers by request type.
+const PAGE = { accept: 'text/html', 'sec-fetch-dest': 'document' };
+const STYLE = { accept: 'text/css,*/*;q=0.1', 'sec-fetch-dest': 'style' };
 
-let site; // temporary copy of the site, so the live-reload tests can change files
+let site; // temporary copy of the site, so the live-reload test can change files
+let server;
 let origin;
 
 function copySite(dest) {
@@ -43,48 +44,45 @@ function localRefs(html) {
   return refs.filter((r) => !/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(r));
 }
 
-async function start(options = {}) {
-  const server = liveServer.start({
-    root: site,
-    host: '127.0.0.1',
-    port: 0,
-    open: false,
-    logLevel: 0,
-    wait: 50,
-    ...options,
-  });
-  await once(server, 'listening');
-  await once(liveServer.watcher, 'ready');
-  return `http://127.0.0.1:${server.address().port}`;
-}
-
-function stop() {
-  liveServer.shutdown();
-  liveServer.server = null;
-  liveServer.watcher = null;
+async function get(url, headers = {}) {
+  const res = await fetch(url, { headers, redirect: 'follow' });
+  return { res, body: Buffer.from(await res.arrayBuffer()) };
 }
 
 before(async () => {
   site = fs.mkdtempSync(path.join(os.tmpdir(), 'site-test-'));
   copySite(site);
-  origin = await start();
+  const { createServer } = await import('vite');
+  server = await createServer({
+    root: site,
+    configFile: path.join(REPO, 'vite.config.mjs'),
+    cacheDir: path.join(site, '.vite-cache'),
+    logLevel: 'silent',
+    server: { host: '127.0.0.1', port: 0, strictPort: false, open: false },
+  });
+  await server.listen();
+  origin = `http://127.0.0.1:${server.httpServer.address().port}`;
 });
 
-after(() => {
-  stop();
-  fs.rmSync(site, { recursive: true, force: true });
+after(async () => {
+  await server?.close();
+  if (site) fs.rmSync(site, { recursive: true, force: true });
 });
 
 test('the site has pages', () => {
   assert.ok(pages(site).includes('/index.html'), 'index.html is missing');
 });
 
-test('every page is served with the live-reload script injected', async () => {
+test('every page is served with the live-reload client injected and nothing else changed', async () => {
   for (const page of pages(site)) {
-    const res = await fetch(origin + page);
+    const { res, body } = await get(origin + page, PAGE);
     assert.equal(res.status, 200, page);
     assert.match(res.headers.get('content-type') ?? '', /text\/html/, page);
-    assert.match(await res.text(), /Live reload enabled\./, `${page}: live-reload script missing`);
+    const served = body.toString('utf8');
+    const client = /<script type="module" src="\/@vite\/client"><\/script>\s*/;
+    assert.match(served, client, `${page}: live-reload client missing`);
+    const raw = fs.readFileSync(path.join(site, page), 'utf8');
+    assert.equal(served.replace(client, '').replace(/\s+/g, ''), raw.replace(/\s+/g, ''), `${page}: served HTML differs from the file`);
   }
 });
 
@@ -96,63 +94,91 @@ test('every page declares lang="en" and a viewport', () => {
   }
 });
 
-test('every local link and asset on every page resolves', async () => {
+test('every local link and asset resolves and is served unchanged, as GitHub Pages would', async () => {
   const broken = [];
   for (const page of pages(site)) {
     const html = fs.readFileSync(path.join(site, page), 'utf8');
     for (const ref of localRefs(html)) {
       const url = new URL(ref, origin + page);
       url.hash = '';
-      const res = await fetch(url, { redirect: 'follow' });
-      await res.arrayBuffer();
-      if (res.status !== 200) broken.push(`${page} -> ${ref} (${res.status})`);
+      url.search = '';
+      const isCss = url.pathname.endsWith('.css');
+      const { res, body } = await get(url, isCss ? STYLE : PAGE);
+      if (res.status !== 200) {
+        broken.push(`${page} -> ${ref} (${res.status})`);
+        continue;
+      }
+      let file = path.join(site, decodeURIComponent(url.pathname));
+      if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, 'index.html');
+      if (!file.endsWith('.html') && !body.equals(fs.readFileSync(file))) {
+        broken.push(`${page} -> ${ref} (served content differs from the file)`);
+      }
     }
   }
   assert.deepEqual(broken, []);
 });
 
-test('a missing file is a 404', async () => {
-  const res = await fetch(`${origin}/no-such-page-${Date.now()}.html`);
-  await res.arrayBuffer();
+test('a missing page is a 404, not a fallback to index.html', async () => {
+  const { res } = await get(`${origin}/no-such-page-${Date.now()}.html`, PAGE);
   assert.equal(res.status, 404);
 });
 
-// Live reload depends on the file watcher (chokidar), the dependency most changed by updates.
-function nextMessage(ws, timeoutMs = 10000) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('no live-reload message')), timeoutMs);
-    ws.on('message', function onMessage(e) {
-      if (e.data === 'connected') return;
-      clearTimeout(timer);
-      ws.removeListener('message', onMessage);
-      resolve(e.data);
-    });
+// Live reload: Vite's HMR channel. Needs the global WebSocket (Node 22+).
+async function hmrSocket() {
+  const { body } = await get(`${origin}/@vite/client`);
+  const token = body.toString('utf8').match(/const wsToken = "([^"]+)"/)?.[1];
+  assert.ok(token, 'HMR token not found in /@vite/client');
+  const ws = new WebSocket(`${origin.replace('http', 'ws')}/?token=${token}`, 'vite-hmr');
+  const messages = [];
+  const waiters = [];
+  ws.addEventListener('message', (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === 'connected') return;
+    messages.push(msg);
+    waiters.splice(0).forEach((w) => w());
   });
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true });
+    ws.addEventListener('error', reject, { once: true });
+  });
+  // Resolves with the first message (from now on) that matches.
+  ws.next = (match, timeoutMs = 10000) => {
+    messages.length = 0;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('no live-reload message')), timeoutMs);
+      const check = () => {
+        const found = messages.find(match);
+        if (found) {
+          clearTimeout(timer);
+          resolve(found);
+        } else waiters.push(check);
+      };
+      check();
+    });
+  };
+  return ws;
 }
 
-test('live reload: an HTML change sends "reload", a CSS change sends "refreshcss"', async () => {
-  const ws = new WebSocket.Client(origin.replace('http', 'ws') + '/ws');
-  await once(ws, 'open');
+test('live reload: an HTML change reloads the page, a CSS change hot-swaps the stylesheet', async () => {
+  const ws = await hmrSocket();
   try {
-    let msg = nextMessage(ws);
-    fs.writeFileSync(path.join(site, 'live-reload-check.html'), '<p>changed</p>');
-    assert.equal(await msg, 'reload');
+    const page = path.join(site, 'live-reload-check.html');
+    const css = path.join(site, 'live-reload-check.css');
+    fs.writeFileSync(page, '<p>first</p>');
+    fs.writeFileSync(css, 'p { color: red; }');
+    await new Promise((r) => setTimeout(r, 300)); // let the watcher pick up the new files
+    await get(`${origin}/live-reload-check.css`, STYLE); // as a page's <link> would
 
-    msg = nextMessage(ws);
-    fs.writeFileSync(path.join(site, 'live-reload-check.css'), 'p { color: red; }');
-    assert.equal(await msg, 'refreshcss');
+    let msg = ws.next((m) => m.type === 'full-reload');
+    fs.writeFileSync(page, '<p>changed</p>');
+    assert.equal((await msg).type, 'full-reload');
+
+    msg = ws.next((m) => m.type === 'update' || m.type === 'full-reload');
+    fs.writeFileSync(css, 'p { color: blue; }');
+    const update = await msg;
+    assert.equal(update.type, 'update');
+    assert.ok(update.updates.some((u) => u.type === 'css-update' && u.path.startsWith('/live-reload-check.css')));
   } finally {
     ws.close();
   }
-});
-
-test('--htpasswd still loads http-auth and requires a login', async () => {
-  stop();
-  const htpasswd = path.join(site, 'htpasswd-check');
-  // A valid Apache {SHA} entry; the test only checks that unauthenticated requests are refused.
-  fs.writeFileSync(htpasswd, 'user:{SHA}W6ph5Mm5Pz8GgiULbPgzG37mj9g=\n');
-  origin = await start({ htpasswd });
-  const res = await fetch(`${origin}/index.html`);
-  await res.arrayBuffer();
-  assert.equal(res.status, 401);
 });

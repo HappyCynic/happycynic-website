@@ -40,7 +40,7 @@ To run the project using a live server, use the following npm script:
 ```bash
 npm run start
 ```
-This command will start a live server and open your application in the default web browser. The server will automatically reload when changes are detected in the code. Run `npm ci` first to install the pinned dev server from `package-lock.json`.
+This command will start a live server and open your application in the default web browser. The server will automatically reload when changes are detected in the code. Run `npm ci` first to install the pinned dev server from `package-lock.json`. The dev server is [Vite](https://vite.dev) (Node 22.12 or later), configured in `vite.config.mjs` to serve the files exactly as GitHub Pages does, plus live reload; it is never used to build the site.
 
 ## Running the Tests
 
@@ -48,7 +48,7 @@ This command will start a live server and open your application in the default w
 npm test
 ```
 
-`tests/site.test.js` uses Node's built-in test runner. It serves a temporary copy of the site with the dev server and checks that every page loads, declares `lang="en"` and a viewport, that every local link and image path resolves, and that live reload still fires on HTML and CSS changes. It needs no network access.
+`tests/site.test.js` uses Node's built-in test runner. It serves a temporary copy of the site with the dev server and checks that every page loads, declares `lang="en"` and a viewport, that every local link and image path resolves and is served unchanged, that a missing page is a 404, and that live reload still fires on HTML and CSS changes. It needs no network access.
 
 ## Development Container Configuration
 
