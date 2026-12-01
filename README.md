@@ -40,7 +40,15 @@ To run the project using a live server, use the following npm script:
 ```bash
 npm run start
 ```
-This command will start a live server and open your application in the default web browser. The server will automatically reload when changes are detected in the code.
+This command will start a live server and open your application in the default web browser. The server will automatically reload when changes are detected in the code. Run `npm ci` first to install the pinned dev server from `package-lock.json`.
+
+## Running the Tests
+
+```bash
+npm test
+```
+
+`tests/site.test.js` uses Node's built-in test runner. It serves a temporary copy of the site with the dev server and checks that every page loads, declares `lang="en"` and a viewport, that every local link and image path resolves, and that live reload still fires on HTML and CSS changes. It needs no network access.
 
 ## Development Container Configuration
 

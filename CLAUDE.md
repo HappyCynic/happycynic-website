@@ -17,18 +17,22 @@ None. The site is plain HTML and CSS built on the design-system copy in `design-
 `css/site.css`. To preview locally:
 
 ```sh
-npm install && npm run start
+npm ci && npm run start
 ```
 
 ## Before finishing
 
 ```sh
+npm test
 openspec validate --all --strict
 ```
 
-There are no automated tests. Check every page you changed by reading the HTML: links and
-image paths resolve to files in the repository, the header, navigation and footer match the
-other pages, and the layout still works at phone width.
+`npm test` (`tests/site.test.js`, Node's built-in test runner) serves a copy of the site with
+the local dev server and checks that every page loads with live reload, declares
+`lang="en"` and a viewport, and that every local link and image path resolves; it also checks
+that live reload still fires on HTML and CSS changes. It needs no network. It does not check
+layout: also check every page you changed by reading the HTML: the header, navigation and
+footer match the other pages, and the layout still works at phone width.
 
 ## Hard rules
 

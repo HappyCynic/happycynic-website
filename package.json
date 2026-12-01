@@ -4,7 +4,8 @@
   "description": "A website for Happy Cynic Software LLC",
   "scripts": {
     "start": "live-server .",
-    "build": "echo 'Build step can be added here.'"
+    "build": "echo 'Build step can be added here.'",
+    "test": "node --test tests/site.test.js"
   },
   "keywords": [
     "software",
@@ -16,6 +17,12 @@
   "license": "Apache-2.0",
   "dependencies": {},
   "devDependencies": {
-    "live-server": "^1.2.1"
+    "live-server": "^1.2.2"
+  },
+  "overrides": {
+    "live-server": {
+      "chokidar": "^3.6.0",
+      "uuid": "^11.1.0"
+    }
   }
 }
