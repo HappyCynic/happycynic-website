@@ -15,7 +15,8 @@ context: |
   stub), styled with the managed Happy Cynic design-system copy in design-system/ (tokens.css,
   components/bundle.css) plus css/site.css, and the Inter font from Google Fonts. Images
   in images/. No build step; GitHub Pages serves the root of main as-is (.nojekyll disables
-  Jekyll). live-server (npm run start) previews locally.
+  Jekyll). Vite (npm run start, vite.config.mjs) previews locally and is never used to build;
+  npm test checks that every page serves under it and that local links resolve.
 
   Hosting files: CNAME (custom domain), .nojekyll, .well-known/security.txt (security
   contact). They change only when an issue explicitly asks.

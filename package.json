@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "description": "A website for Happy Cynic Software LLC",
   "scripts": {
-    "start": "live-server .",
-    "build": "echo 'Build step can be added here.'"
+    "start": "vite",
+    "build": "echo 'Build step can be added here.'",
+    "test": "node --test tests/site.test.js"
   },
   "keywords": [
     "software",
@@ -14,8 +15,10 @@
   ],
   "author": "Happy Cynic Software",
   "license": "Apache-2.0",
-  "dependencies": {},
   "devDependencies": {
-    "live-server": "^1.2.1"
+    "vite": "^8.4.0"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

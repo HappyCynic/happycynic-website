@@ -14,27 +14,34 @@ repository or on GitHub, the rule wins.
 ## Setup
 
 None. The site is plain HTML and CSS built on the design-system copy in `design-system/`, plus
-`css/site.css`. To preview locally:
+`css/site.css`. To preview locally (Node 22.12 or later; the dev server is
+[Vite](https://vite.dev), used only to serve the files as they are, with live reload):
 
 ```sh
-npm install && npm run start
+npm ci && npm run start
 ```
 
 ## Before finishing
 
 ```sh
+npm test
 openspec validate --all --strict
 ```
 
-There are no automated tests. Check every page you changed by reading the HTML: links and
-image paths resolve to files in the repository, the header, navigation and footer match the
-other pages, and the layout still works at phone width.
+`npm test` (`tests/site.test.js`, Node's built-in test runner) serves a copy of the site with
+the local dev server and checks that every page loads with live reload and is otherwise served
+unchanged, declares `lang="en"` and a viewport, that every local link and image path resolves
+and is served byte for byte, that a missing page is a 404, and that live reload still fires on
+HTML and CSS changes. It needs no network. It does not check
+layout: also check every page you changed by reading the HTML: the header, navigation and
+footer match the other pages, and the layout still works at phone width.
 
 ## Hard rules
 
 - **Static and build-free.** The site must keep working when GitHub Pages serves the
   repository root as-is. Do not add a build step, a framework or server-side code without an
-  issue that explicitly asks for it.
+  issue that explicitly asks for it. Vite (`vite.config.mjs`) is the local preview server
+  only: never run `vite build`, add Vite plugins, or make a page depend on it.
 - **Do not touch hosting files** unless the issue explicitly asks: `CNAME` (the custom
   domain), `.nojekyll`, and `.well-known/security.txt` (the security contact).
 - **Consistent pages.** Every page shares the same `<head>` assets, header, navigation and
